@@ -1,0 +1,64 @@
+.solo-score {
+  min-width: 0;
+  margin-top: 20px;
+  padding: clamp(12px, 2.2vw, 18px);
+  border: 1px solid #3a4b65;
+  border-radius: 10px;
+  background: #121d2e;
+  text-align: left;
+}
+
+.solo-score-summary {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+}
+
+.solo-score .solo-score-kicker {
+  color: var(--gold);
+  font: 700 .65rem/1.35 var(--mono);
+  letter-spacing: .1em;
+}
+
+.solo-score-total {
+  color: #d4dbe7;
+  font: 600 .83rem/1.2 var(--mono);
+}
+
+.solo-score-total strong {
+  color: #fff2dd;
+  font-size: clamp(1.75rem, 6vw, 2.65rem);
+  letter-spacing: -.06em;
+}
+
+.solo-score-art {
+  flex: 0 0 auto;
+  width: clamp(44px, 13vw, 72px);
+  height: auto;
+  aspect-ratio: 1;
+  object-fit: cover;
+  border: 1px solid #4e5970;
+  border-radius: 7px;
+}
+
+.solo-score-stats {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  margin: 12px 0 0;
+  row-gap: 10px;
+  column-gap: 8px;
+  padding-top: 12px;
+  border-top: 1px solid #3a4b65;
+}
+
+.solo-score-stats dt {
+  color: #b9c6d9;
+  font-size: .72rem;
+}
+
+.solo-score-stats dd {
+  margin: 3px 0 0;
+  color: #f3e9dc;
+  font: 700 .92rem/1.1 var(--mono);
+}

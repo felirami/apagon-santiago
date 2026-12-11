@@ -251,6 +251,9 @@ p, h1 { margin: 0; }
 .solo-console .puzzle { margin-top: 16px; }
 .solo-console .phone-result .button { margin-top: 19px; }
 .solo-content > .load-error { grid-column: 1 / -1; }
+.solo-result-actions { display: flex; flex-wrap: wrap; gap: 8px; justify-content: center; }
+.memory-status { margin-top: 9px; color: var(--amber); font: 700 .75rem var(--mono); }
+.puzzle[data-preview="true"] .terminal:disabled { opacity: .88; }
 
 @media (max-width: 800px) {
   .solo-content { grid-template-columns: minmax(0, 1fr); max-width: 540px; gap: 11px; padding: 11px 13px 21px; }

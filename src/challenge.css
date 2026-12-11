@@ -1,0 +1,123 @@
+.challenge-entry {
+  display: inline-flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 13px;
+  width: min(285px, 100%);
+  min-height: 64px;
+  max-width: 100%;
+  margin-top: 16px;
+  border: 1px solid #776443;
+  border-radius: 9px;
+  background: linear-gradient(90deg, #141b29 7%, #141b29e8 48%, #141b2940 100%),
+    #141b29 url('/central-de-reto.jpg') right 46% / cover;
+  padding: 8px 13px;
+}
+.challenge-entry:hover { border-color: var(--gold); }
+.challenge-entry strong, .challenge-entry small { display: block; }
+.challenge-entry strong { color: var(--amber); font-size: .9rem; }
+.challenge-entry small { color: #cad3e1; font-size: .75rem; }
+.challenge-entry > svg {
+  width: 17px;
+  flex: 0 0 auto;
+  fill: none;
+  stroke: var(--gold);
+  stroke-width: 1.7;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+}
+.puzzle-intro p.challenge-label {
+  margin: 0 0 6px;
+  color: var(--amber);
+  font: 700 .73rem/1.3 var(--mono);
+}
+.challenge-legend, .challenge-sequence {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: 5px;
+  margin-top: 10px;
+}
+.challenge-legend span, .challenge-sequence span {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 4px;
+  min-height: 28px;
+  border: 1px solid #384a63;
+  border-radius: 6px;
+  background: #101b2c;
+  color: #afbdd0;
+  font: 700 .81rem/1 var(--mono);
+}
+.challenge-sequence { counter-reset: circuit-step; }
+.challenge-sequence [data-sequence-origin] {
+  counter-increment: circuit-step;
+  font-size: 1rem;
+}
+.challenge-sequence [data-sequence-origin]::before {
+  content: counter(circuit-step) ".";
+  color: #bdc9da;
+  font-size: .65rem;
+}
+.challenge-sequence [data-sequence-origin].next {
+  border-color: var(--amber);
+  background: #2b2520;
+}
+.challenge-sequence [data-sequence-origin].done { opacity: .62; }
+
+.puzzle-tools {
+  display: grid;
+  grid-template-columns: auto auto minmax(0, 1fr);
+  gap: clamp(4px, 1.4vw, 9px);
+}
+.puzzle-tools .button {
+  min-width: 0;
+  padding-inline: clamp(6px, 1.5vw, 14px);
+  gap: 5px;
+  white-space: normal;
+  font-size: clamp(.75rem, 2.8vw, .93rem);
+  line-height: 1.18;
+}
+.puzzle-tools .button.primary svg { width: 15px; height: 15px; }
+.puzzle-tools .button.primary { text-align: center; }
+.keyboard-tip {
+  margin: 8px 0 0;
+  color: #a5b6cc;
+  font: .67rem/1.4 var(--mono);
+}
+
+.terminal.covered, .terminal.covered.connected {
+  color: #aec0d7;
+  background: #17263a;
+  border-color: #465b77;
+}
+.terminal.covered span { display: none; }
+.terminal.covered::before {
+  content: attr(data-terminal);
+  font-size: .96rem;
+}
+.terminal.hint-mark, .terminal.hint-mark.connected, .terminal.hint-mark.covered {
+  border-color: var(--amber);
+  box-shadow: inset 0 0 0 1px var(--amber), 0 0 12px #ffba5361;
+}
+.puzzle[data-feedback="incorrect"] { border-color: #ef968b; }
+.puzzle[data-feedback="hint"] { border-color: var(--amber); }
+
+@media (max-width: 360px) {
+  .puzzle-tools .button.primary svg { display: none; }
+}
+@media (hover: none) and (pointer: coarse) {
+  .keyboard-tip { display: none; }
+}
+@media (prefers-reduced-motion: no-preference) {
+  .puzzle[data-feedback="incorrect"] { animation: circuit-error .4s ease-out; }
+  .puzzle[data-feedback="hint"] { animation: circuit-hint .45s ease-out; }
+}
+@keyframes circuit-error {
+  25% { box-shadow: inset 0 0 20px #ef665742; }
+  90% { box-shadow: none; }
+}
+@keyframes circuit-hint {
+  25% { box-shadow: inset 0 0 20px #ffba5342; }
+  90% { box-shadow: none; }
+}

@@ -15,9 +15,12 @@ APAGÓN es un juego en español para jugar en un solo dispositivo o en equipo co
 ## Cómo jugar
 
 - **Solo.** Pulsa **Jugar solo** para que empiece la cuenta regresiva. Resuelve los cuatro circuitos en el mismo dispositivo y observa cómo se enciende la ciudad. Puedes recargar la pestaña para recuperar el progreso de la ronda.
+- **Modo reto.** Pulsa **Modo reto** para pasar por cuatro reparaciones distintas. Usa la clave del circuito desfasado, memoriza los destinos antes de que se apaguen y conecta los orígenes en orden durante la última reparación.
 - **Proyector.** Crea la sala, comparte el QR o el código de seis caracteres, e inicia la ronda. Usa el navegador original para iniciar o repetir. Las demás pantallas pueden abrir el proyector como espectadores.
 - **Celular.** Escanea el QR o ingresa el código. Toca un símbolo de origen y luego el mismo símbolo de destino. Cuando termines las cuatro conexiones, pulsa **Restaurar sector**. Puedes restaurar varios sectores en la misma ronda.
 - **Resultado.** Los cuatro sectores encendidos antes de la hora límite activan la última ola de luz. El anfitrión puede empezar otra ronda con el mismo QR. El juego inicia en silencio y la radio siempre se muestra como texto. El botón de sonido activa señales sintetizadas localmente. La portada incluye una demo visual independiente de las salas. Usa una imagen generada con Nano Banana 3 y capas SVG que iluminan sus ventanas.
+
+Los modos solo y reto guardan récords separados en este navegador. Una victoria suma un bono por el tiempo restante. Puedes compartir tu resultado o intentar superarlo con **Volver a jugar**. Tienes una pista por partida. En un teclado, usa **1–4** para los orígenes, **Q W E R** para los destinos y **Enter** para restaurar el sector.
 
 ## Estado y permisos
 
@@ -28,3 +31,10 @@ Las salas y los circuitos viven en un esquema privado con RLS. La API usa una co
 ## Pruebas
 
 Con un despliegue conectado a Supabase, ejecuta `npx playwright install chromium` y luego `APAGON_TEST_URL=<url> npm test`. También puedes apuntar a `npm run dev` y omitir la URL, o usar `APAGON_CHROME_CHANNEL=chrome` si ya tienes Chrome. La prueba de vencimiento espera el plazo completo de 90 segundos.
+
+## Arte
+
+La herramienta integrada de GPT Image generó los dos recursos del modo reto. Estos son los prompts utilizados.
+
+- [Insignia de victoria](public/brigada-de-luz.png). “Design one embroidered field-service patch for APAGÓN, an original fictional Santiago city blackout browser game. The isolated patch shows a bright amber lightning bolt, tiny gold city window marks and a simple Andes ridgeline. Rounded shield, textured dark navy fabric, antique copper embroidered border, subtle stitched details. Production-ready collectible achievement icon, centered, front-on, generous transparent margin, clean silhouette, readable at 80px. No text, no numbers, no logos, no watermark.”
+- [Central de reto](public/central-de-reto.jpg). “Create a dark cinematic 3:2 editorial game asset for APAGÓN, a fictional circuit repair puzzle in Santiago, Chile. A close-up of a vintage utility diagnostic unit with scratched navy enamel, amber pilot lights and a few thick amber and blue patch cables, on a dark substation workbench after dusk. Subject grouped on the right with subdued negative space on the left, warm brass and deep midnight blue, photographed like a high-end game prop. Decorative only, no lettering, no numbers, no brand marks, no watermark.”

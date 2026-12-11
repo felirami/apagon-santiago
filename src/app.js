@@ -1,7 +1,11 @@
 import QRCode from 'qrcode';
 import { skyline, districts } from './skyline.js';
 import { game, connectRoom, codeFrom, secondsLeft, countdown } from './room.js';
+import { challengeRules } from './challenge.js';
+import { createGameAudio } from './feedback.js';
+import { soloElapsed, soloResultMarkup } from './results.js';
 import './style.css';
+import './challenge.css';
 
 const app = document.querySelector('#app');
 const query = new URLSearchParams(location.search);
@@ -47,6 +51,7 @@ function showHome(message = '') {
           </form>
         </div>
         <p class="home-tip">Resuelve los cuatro circuitos en este dispositivo o juega en equipo con un proyector.</p>
+        <a class="challenge-entry" href="/?solo&amp;reto"><span><strong>Modo reto</strong><small>Desfase, memoria y secuencia</small></span>${arrow}</a>
         <p class="feedback" id="home-error" role="status"></p>
       </div>
       <button id="home-demo" class="demo-button" type="button" aria-label="Repetir la demo visual"><span>Demo</span><span aria-hidden="true">↻</span></button>
@@ -112,50 +117,27 @@ function showLoadError(error, solo = false) {
   connectionState('offline');
 }
 
+function soundButton() {
+  return `<button id="sound" class="button quiet sound-button" aria-label="Sonido" aria-pressed="false" type="button">${soundIcon}<span>Activar sonido</span></button>`;
+}
+
 function soundControl() {
   const button = select('#sound');
-  let context;
-  let enabled = false;
-
+  const audio = createGameAudio();
   button.addEventListener('click', async () => {
-    if (!enabled) {
-      try {
-        context ||= new (window.AudioContext || window.webkitAudioContext)();
-        await context.resume();
-      } catch {
-        select('#stage-error').textContent = 'Este navegador no pudo activar el sonido.';
-        return;
-      }
-    }
-    enabled = !enabled;
+    button.disabled = true;
+    const enabled = await audio.toggle();
+    button.disabled = false;
     button.setAttribute('aria-pressed', String(enabled));
     button.lastElementChild.textContent = enabled ? 'Sonido activo' : 'Activar sonido';
-    if (enabled) play('restore');
+    if (enabled) audio.cue('connect');
   });
-
-  function play(cue) {
-    if (!enabled || context.state !== 'running') return;
-    const notes = { restore: [440, 660], won: [330, 440, 554, 660, 880], lost: [294, 220, 147] };
-    notes[cue].forEach((frequency, index) => {
-      const oscillator = context.createOscillator();
-      const volume = context.createGain();
-      const start = context.currentTime + index * .11;
-      oscillator.type = 'triangle';
-      oscillator.frequency.value = frequency;
-      volume.gain.setValueAtTime(.001, start);
-      volume.gain.exponentialRampToValueAtTime(.12, start + .03);
-      volume.gain.exponentialRampToValueAtTime(.001, start + .28);
-      oscillator.connect(volume).connect(context.destination);
-      oscillator.start(start);
-      oscillator.stop(start + .29);
-    });
-  }
-  return play;
+  return (name) => audio.cue(name);
 }
 
 async function projector(code) {
   document.body.dataset.view = 'projector';
-  app.innerHTML = `${header(`<div class="top-actions">${connectionBadge()}<button id="sound" class="button quiet sound-button" aria-label="Sonido" aria-pressed="false" type="button">${soundIcon}<span>Activar sonido</span></button></div>`)}
+  app.innerHTML = `${header(`<div class="top-actions">${connectionBadge()}${soundButton()}</div>`)}
     <main class="projector-content">
       <section class="projector-stage" id="projector-stage">
         ${skyline()}<div class="stage-shade"></div>
@@ -314,10 +296,34 @@ function terminal(value, index, side) {
   return `<button class="terminal" type="button" data-side="${side}" data-terminal="${index + 1}" aria-label="${group}: ${name}" aria-pressed="false" style="--terminal:${color}"><span>${mark}</span></button>`;
 }
 
-async function soloRoom() {
-  const key = 'apagon-solo-room';
-  let code;
-  try { code = sessionStorage.getItem(key); } catch { /* Storage may be disabled. */ }
+function sessionValue(key) {
+  try { return sessionStorage.getItem(key); } catch { return null; }
+}
+
+function saveSessionValue(key, value) {
+  try { sessionStorage.setItem(key, value); } catch { /* Play is still available. */ }
+}
+
+function ruleGuide(rules, puzzle) {
+  if (rules.legend.length) {
+    return `<div class="challenge-legend" aria-label="Clave de desfase">${rules.legend.map(([from, to]) => {
+      const source = symbols[from - 1];
+      const target = symbols[to - 1];
+      return `<span aria-label="${source.name} con ${target.name}"><b style="color:${source.color}">${source.mark}</b> → <b style="color:${target.color}">${target.mark}</b></span>`;
+    }).join('')}</div>`;
+  }
+  if (rules.sequence.length) {
+    return `<div class="challenge-sequence" aria-label="Orden de conexión">${rules.sequence.map((index) => {
+      const symbol = symbols[puzzle.source[index - 1] - 1];
+      return `<span data-sequence-origin="${index}" aria-label="${symbol.name}" style="color:${symbol.color}">${symbol.mark}</span>`;
+    }).join('')}</div>`;
+  }
+  return '';
+}
+
+async function soloRoom(challenge) {
+  const key = challenge ? 'apagon-solo-challenge-room' : 'apagon-solo-room';
+  const code = sessionValue(key);
 
   if (roomPattern.test(code)) {
     try {
@@ -329,7 +335,7 @@ async function soloRoom() {
   }
 
   const created = await game('create');
-  try { sessionStorage.setItem(key, created.code); } catch { /* Play is still available. */ }
+  saveSessionValue(key, created.code);
   return created;
 }
 
@@ -352,11 +358,11 @@ function soloCity() {
   </section>`;
 }
 
-async function controller(code, { solo = false } = {}) {
+async function controller(code, { solo = false, challenge = false } = {}) {
   document.body.dataset.view = solo ? 'solo' : 'controller';
   const panel = `<div id="phone-screen"><p class="pending" role="status">${solo ? 'Preparando tu circuito…' : 'Buscando la sala…'}</p></div>
       <p class="feedback" id="phone-feedback" role="status"></p>`;
-  app.innerHTML = `${header(connectionBadge())}
+  app.innerHTML = `${header(`<div class="top-actions">${connectionBadge()}${soundButton()}</div>`)}
     ${solo ? `<main class="solo-content">${soloCity()}<section class="solo-console" aria-label="Circuito">${panel}</section></main>` : `<main class="phone">
       <div class="phone-session"><span class="eyebrow">SALA ${code}</span><span id="phone-progress">0 / 4 sectores</span></div>
       <div class="phone-track" aria-hidden="true"><div id="phone-time-bar"></div></div>
@@ -367,12 +373,56 @@ async function controller(code, { solo = false } = {}) {
   const soloStage = select('#solo-stage');
   const soloClock = select('#solo-clock');
   const timeBar = select(solo ? '#solo-time-bar' : '#phone-time-bar');
+  const play = soundControl();
   let room;
   let state;
   let renderedKey;
   let activeTerminal = null;
   let connections = Array(4).fill(0);
   let busy = false;
+  let rules;
+  let hintUsedRound;
+  let markedPair;
+  let revealUntil = 0;
+  let previewUntil = 0;
+  let rememberedPhase;
+
+  function hasUsedHint() {
+    return hintUsedRound === state.round || sessionValue('apagon-hint-' + state.round) === '1';
+  }
+
+  function paintMemory() {
+    if (rules?.kind !== 'memory') return;
+    const board = screen.querySelector('.puzzle');
+    if (!board) return;
+    const seconds = Math.max(0, Math.ceil((revealUntil - Date.now()) / 1000));
+    const preview = Date.now() < previewUntil;
+    const caption = screen.querySelector('#memory-status');
+    const message = seconds ? `Destinos visibles · ${seconds} s` : 'Destinos ocultos';
+    if (caption.textContent !== message) caption.textContent = message;
+    const covered = seconds === 0;
+    if (board.dataset.covered === String(covered) && board.dataset.preview === String(preview)) return;
+    board.dataset.covered = String(covered);
+    board.dataset.preview = String(preview);
+    for (const button of board.querySelectorAll('.terminal')) button.disabled = preview;
+    screen.querySelector('#hint').disabled = preview || busy || !room || hasUsedHint();
+    for (const button of board.querySelectorAll('[data-side="target"]')) {
+      const index = Number(button.dataset.terminal);
+      button.classList.toggle('covered', covered);
+      button.setAttribute('aria-label', covered
+        ? `Destino: posición ${index}`
+        : `Destino: ${symbols[rules.target[index - 1] - 1].name}`);
+    }
+  }
+
+  function flashBoard(cue) {
+    const board = screen.querySelector('.puzzle');
+    if (!board) return;
+    board.dataset.feedback = cue;
+    setTimeout(() => {
+      if (board.dataset.feedback === cue) delete board.dataset.feedback;
+    }, 650);
+  }
 
   function renderSoloCity(phase, seconds) {
     soloClock.textContent = countdown(seconds);
@@ -401,6 +451,7 @@ async function controller(code, { solo = false } = {}) {
       const isSource = button.dataset.side === 'source';
       button.classList.toggle('connected', isSource ? Boolean(connections[index - 1]) : secondList.includes(index));
       button.setAttribute('aria-pressed', String(isSource && index === activeTerminal));
+      button.classList.toggle('hint-mark', index === markedPair?.[isSource ? 0 : 1]);
     }
     const wires = screen.querySelector('.wires');
     wires.innerHTML = connections.map((target, index) => {
@@ -411,6 +462,16 @@ async function controller(code, { solo = false } = {}) {
     }).join('');
     screen.querySelector('#solve').disabled = busy || !room || secondList.length !== 4;
     screen.querySelector('#clear').disabled = busy || (!activeTerminal && !secondList.length);
+    const hint = screen.querySelector('#hint');
+    hint.disabled = busy || !room || hasUsedHint() || (rules.kind === 'memory' && Date.now() < previewUntil);
+    hint.textContent = hasUsedHint() ? 'Pista usada' : rules.kind === 'memory' ? 'Revelar' : 'Pista';
+    const next = rules.sequence.find((index) => !connections[index - 1]);
+    for (const step of screen.querySelectorAll('[data-sequence-origin]')) {
+      const index = Number(step.dataset.sequenceOrigin);
+      step.classList.toggle('done', Boolean(connections[index - 1]));
+      step.classList.toggle('next', index === next);
+    }
+    paintMemory();
   }
 
   function render() {
@@ -422,11 +483,18 @@ async function controller(code, { solo = false } = {}) {
       ? `${countdown(seconds)}  ·  ${state.restored.length} / 4`
       : `${state.restored.length} / 4 sectores`;
     timeBar.style.width = `${seconds / 90 * 100}%`;
-    const key = `${state.round}:${phase}:${state.puzzle?.id ?? ''}`;
-    if (key === renderedKey) return;
+    const key = `${state.round}:${phase}:${state.puzzle?.id ?? ''}:${solo && phase === 'lost' ? state.phase : ''}`;
+    if (key === renderedKey) {
+      paintMemory();
+      return;
+    }
+    if (rememberedPhase === 'running' && (phase === 'won' || phase === 'lost')) play(phase);
+    rememberedPhase = phase;
     renderedKey = key;
     activeTerminal = null;
     connections = Array(4).fill(0);
+    markedPair = undefined;
+    rules = undefined;
     feedback.textContent = '';
 
     if (phase !== 'running' || !state.puzzle) {
@@ -435,21 +503,40 @@ async function controller(code, { solo = false } = {}) {
         ? { lobby: 'Enciende los cuatro sectores en 90 segundos.', won: 'Restauraste los cuatro sectores.', lost: `Restauraste ${state.restored.length} de 4 sectores.` }
         : { lobby: 'El anfitrión iniciará la ronda desde el proyector.', won: 'Mira el proyector. Santiago está encendido.', lost: 'Mira el proyector y espera una nueva ronda.' };
       const action = solo && titles[phase]
-        ? `<button id="solo-replay" class="button primary" type="button" ${busy || !room ? 'disabled' : ''}>${phase === 'lobby' ? 'Iniciar ronda' : 'Volver a jugar'}</button>`
+        ? `<div class="solo-result-actions"><button id="solo-replay" class="button primary" type="button" ${busy || !room ? 'disabled' : ''}>${phase === 'lobby' ? 'Iniciar ronda' : 'Volver a jugar'}</button>
+          ${phase === 'won' ? '<button id="solo-share" class="button quiet" type="button">Compartir resultado</button>' : ''}
+          ${phase === 'won' && !challenge ? '<a class="button quiet" href="/?solo&amp;reto">Jugar modo reto</a>' : ''}</div>`
         : '';
-      screen.innerHTML = `<div class="phone-result" data-phase="${phase}"><span class="phone-bolt">${bolt}</span><h1>${titles[phase] || 'Sincronizando'}</h1><p>${lines[phase] || 'Actualizando tu circuito.'}</p>${action}</div>`;
+      const results = solo && (state.phase === 'won' || state.phase === 'lost')
+        ? soloResultMarkup(state, challenge ? 'challenge' : 'classic', { art: '/brigada-de-luz.png' }) : '';
+      screen.innerHTML = `<div class="phone-result" data-phase="${phase}"><span class="phone-bolt">${bolt}</span><h1>${titles[phase] || 'Sincronizando'}</h1><p>${lines[phase] || 'Actualizando tu circuito.'}</p>${results}${action}</div>`;
       return;
     }
 
     const puzzle = state.puzzle;
-    screen.innerHTML = `<div class="puzzle-intro"><p class="eyebrow">TU SECTOR</p><h1>${districts[puzzle.id - 1]}</h1><p>Toca un terminal de origen y luego su símbolo en el destino.</p></div>
-      <div class="puzzle" aria-label="Panel de conexiones">
+    rules = challenge ? challengeRules(puzzle, state.restored.length) : {
+      kind: 'match', target: puzzle.target, legend: [], sequence: [],
+      instructions: 'Toca un terminal de origen y luego su símbolo en el destino.',
+    };
+    if (rules.kind === 'memory') {
+      const memoryKey = 'apagon-memory-' + state.round;
+      previewUntil = Number(sessionValue(memoryKey)) || Date.now() + 7500;
+      saveSessionValue(memoryKey, previewUntil);
+      revealUntil = Math.max(previewUntil, Number(sessionValue(memoryKey + '-hint')));
+    }
+    screen.innerHTML = `<div class="puzzle-intro"><p class="eyebrow">TU SECTOR</p><h1>${districts[puzzle.id - 1]}</h1>
+      ${challenge ? `<p class="challenge-label">${state.restored.length + 1} / 4 · ${rules.title}</p>` : ''}
+      <p>${rules.instructions}</p></div>
+      ${ruleGuide(rules, puzzle)}
+      ${rules.kind === 'memory' ? '<p class="memory-status" id="memory-status"></p>' : ''}
+      <div class="puzzle" data-challenge="${rules.kind}" aria-label="Panel de conexiones">
         <div class="terminal-side-label">ORIGEN</div><div></div><div class="terminal-side-label">DESTINO</div>
         <div class="terminal-list">${puzzle.source.map((value, index) => terminal(value, index, 'source')).join('')}</div>
         <svg class="wires" viewBox="0 0 100 100" preserveAspectRatio="none" aria-hidden="true"></svg>
-        <div class="terminal-list">${puzzle.target.map((value, index) => terminal(value, index, 'target')).join('')}</div>
+        <div class="terminal-list">${rules.target.map((value, index) => terminal(value, index, 'target')).join('')}</div>
       </div>
-      <div class="puzzle-actions"><button id="clear" class="button quiet" type="button">Borrar</button><button id="solve" class="button primary" type="button">${bolt} Restaurar sector</button></div>`;
+      <div class="puzzle-actions puzzle-tools"><button id="clear" class="button quiet" type="button">Borrar</button><button id="hint" class="button quiet" type="button">Pista</button><button id="solve" class="button primary" type="button">${bolt} Restaurar sector</button></div>
+      <p class="keyboard-tip">1–4 origen · Q W E R destino · Enter restaura</p>`;
     paintWires();
   }
 
@@ -471,6 +558,27 @@ async function controller(code, { solo = false } = {}) {
     }
   }
 
+  async function shareResult() {
+    const url = new URL(challenge ? '/?solo&reto' : '/?solo', location.origin).href;
+    const elapsed = soloElapsed(state);
+    const time = elapsed === null ? '' : ` en ${countdown(elapsed)}`;
+    const message = `⚡ APAGÓN · Restauré los cuatro sectores de Santiago${time}.${challenge ? ' Modo reto.' : ''} ¿Puedes superarme?`;
+    if (navigator.share) {
+      try {
+        await navigator.share({ title: 'APAGÓN', text: message, url });
+        return;
+      } catch (error) {
+        if (error.name === 'AbortError') return;
+      }
+    }
+    try {
+      await navigator.clipboard.writeText(message + '\n' + url);
+      feedback.textContent = 'Resultado copiado.';
+    } catch {
+      feedback.textContent = url;
+    }
+  }
+
   screen.addEventListener('click', async (event) => {
     const button = event.target.closest('button');
     if (!button || busy || !room) return;
@@ -478,14 +586,47 @@ async function controller(code, { solo = false } = {}) {
       await startSoloRound();
       return;
     }
+    if (button.id === 'solo-share' && state?.phase === 'won') {
+      await shareResult();
+      return;
+    }
     if (!state?.puzzle) return;
     const terminalIndex = Number(button.dataset.terminal);
     if (button.id === 'clear') {
       activeTerminal = null;
       connections.fill(0);
+      markedPair = undefined;
       feedback.textContent = '';
       paintWires();
+    } else if (button.id === 'hint') {
+      if (hasUsedHint()) return;
+      const puzzle = state.puzzle;
+      if (rules.kind === 'memory') {
+        revealUntil = Date.now() + 3500;
+        saveSessionValue('apagon-memory-' + state.round + '-hint', revealUntil);
+        feedback.textContent = 'Los destinos quedan visibles por tres segundos.';
+      } else {
+        const order = rules.sequence.length ? rules.sequence : [1, 2, 3, 4];
+        const source = order.find((index) => connections[index - 1] !== puzzle.target.indexOf(puzzle.source[index - 1]) + 1);
+        if (!source) {
+          feedback.textContent = 'El circuito está listo para restaurarse.';
+          return;
+        }
+        markedPair = [source, puzzle.target.indexOf(puzzle.source[source - 1]) + 1];
+        feedback.textContent = 'Busca el par iluminado.';
+      }
+      hintUsedRound = state.round;
+      saveSessionValue('apagon-hint-' + state.round, '1');
+      flashBoard('hint');
+      paintWires();
     } else if (button.dataset.side === 'source') {
+      const next = rules.sequence.find((index) => !connections[index - 1]);
+      if (next && !connections[terminalIndex - 1] && next !== terminalIndex) {
+        feedback.textContent = `El siguiente origen es ${symbols[state.puzzle.source[next - 1] - 1].name.toLowerCase()}.`;
+        flashBoard('incorrect');
+        play('incorrect');
+        return;
+      }
       activeTerminal = activeTerminal === terminalIndex ? null : terminalIndex;
       feedback.textContent = '';
       paintWires();
@@ -499,6 +640,7 @@ async function controller(code, { solo = false } = {}) {
       connections[activeTerminal - 1] = terminalIndex;
       activeTerminal = null;
       feedback.textContent = '';
+      play('connect');
       paintWires();
     } else if (button.id === 'solve') {
       busy = true;
@@ -509,10 +651,13 @@ async function controller(code, { solo = false } = {}) {
         const result = await room.send('solve', { district: puzzle.id, connections: [...connections] });
         if (result.outcome === 'restored') {
           feedback.textContent = `¡${districts[puzzle.id - 1]} recuperó la luz!`;
+          if (result.phase === 'running') play('restore');
         } else if (result.outcome === 'already' || result.outcome === 'changed') {
           feedback.textContent = solo ? 'El sector ya recuperó la luz.' : 'Otra cuadrilla se adelantó. Ya tienes un nuevo sector.';
         } else if (result.outcome === 'incorrect' && renderedKey === submittedKey) {
           feedback.textContent = 'Hay terminales cruzados. Revisa los símbolos.';
+          flashBoard('incorrect');
+          play('incorrect');
         }
       } catch (error) {
         feedback.textContent = error.message;
@@ -526,8 +671,24 @@ async function controller(code, { solo = false } = {}) {
     }
   });
 
+  function keyboard(event) {
+    if (!rules || busy || event.repeat || event.ctrlKey || event.metaKey || event.altKey
+        || event.target.closest?.('input, textarea, select, [contenteditable="true"]')) return;
+    const key = event.key.toLowerCase();
+    let selector;
+    if (/^[1-4]$/.test(key)) selector = `[data-side="source"][data-terminal="${key}"]`;
+    else if (/^[qwer]$/.test(key)) selector = `[data-side="target"][data-terminal="${'qwer'.indexOf(key) + 1}"]`;
+    else if (key === 'enter' && !event.target.closest?.('button, a')) selector = '#solve';
+    else if (key === 'escape') selector = '#clear';
+    if (!selector) return;
+    const button = screen.querySelector(selector);
+    if (!button || button.disabled) return;
+    event.preventDefault();
+    button.click();
+  }
+
   try {
-    const initial = solo ? await soloRoom() : undefined;
+    const initial = solo ? await soloRoom(challenge) : undefined;
     room = await connectRoom(initial?.code ?? code, {
       initial, subscribe: !solo,
       update(next) { state = next; render(); },
@@ -540,9 +701,11 @@ async function controller(code, { solo = false } = {}) {
     showLoadError(error, solo);
     return;
   }
+  document.addEventListener('keydown', keyboard);
   const timer = setInterval(render, 100);
   window.addEventListener('pagehide', (event) => {
     if (!event.persisted) {
+      document.removeEventListener('keydown', keyboard);
       clearInterval(timer);
       room.close();
     }
@@ -558,5 +721,5 @@ if (mode && roomPattern.test(code)) {
   if (mode === 'sala') void projector(code);
   else void controller(code);
 } else if (!mode && query.has('solo')) {
-  void controller(undefined, { solo: true });
+  void controller(undefined, { solo: true, challenge: query.has('reto') });
 } else showHome(mode ? 'El enlace de la sala no es válido. Pide el código al anfitrión.' : '');
