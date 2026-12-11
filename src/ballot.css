@@ -1,0 +1,10 @@
+.projector-stage .vote-qr-card { width: clamp(170px, 22vw, 290px); }
+.vote-qr-card .qr-meta { padding-top: 8px; }
+.vote-qr-card .link-button { color: var(--amber); }
+.projector-stage.show-ballot .result { inset: auto clamp(195px, 27vw, 350px) 17% 5%; }
+
+@media (max-width: 680px) {
+  .projector-stage .vote-qr-card { width: clamp(117px, 27vw, 162px); }
+  .vote-qr-card .qr-meta > span { font-size: .56rem; }
+  .projector-stage.show-ballot .result { inset: auto 12px 12px; }
+}

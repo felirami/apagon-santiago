@@ -7,12 +7,14 @@ import { soloElapsed, soloResultMarkup } from './results.js';
 import { mountExpressDemo } from './express-demo.js';
 import './style.css';
 import './challenge.css';
+import './ballot.css';
 
 const app = document.querySelector('#app');
 const query = new URLSearchParams(location.search);
 const roomPattern = /^[2-9A-HJ-NP-Z]{6}$/;
 const builderDayBoard = 'https://supabase.com/builderday/city/santiago#ranking';
-const votingCloses = Date.parse('2026-12-10T21:31:00-03:00');
+const builderDayEntry = 'https://supabase.com/builderday/city/santiago/p/apagon';
+const votingCloses = Date.parse('2026-12-10T21:36:00-03:00');
 
 const bolt = '<svg viewBox="0 0 24 24" aria-hidden="true"><path fill="currentColor" d="M13 2 4 14h7l-1 8 10-13h-7l1-7Z"/></svg>';
 const arrow = '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 12h15m-6-6 6 6-6 6"/></svg>';
@@ -34,9 +36,14 @@ function roomUrl(mode, code) {
   return url.href;
 }
 
+function votingOpen() {
+  return Date.now() < votingCloses;
+}
+
 function builderDayLink(className = 'builderday-link') {
-  const label = Date.now() < votingCloses ? 'Votar en Santiago' : 'Resultados de Santiago';
-  return `<a class="${className}" href="${builderDayBoard}" target="_blank" rel="noopener">${label}</a>`;
+  const open = votingOpen();
+  const label = open ? 'Ver APAGÓN en Builder Day' : 'Resultados de Santiago';
+  return `<a class="${className}" href="${open ? builderDayEntry : builderDayBoard}" target="_blank" rel="noopener">${label}</a>`;
 }
 
 function showHome(message = '') {
@@ -165,6 +172,12 @@ async function projector(code) {
             <button class="button link-button" id="copy-link" type="button">Copiar enlace</button>
           </div>
         </aside>
+        <aside class="qr-card vote-qr-card" id="projector-vote" hidden>
+          <div class="qr-frame"><canvas id="vote-qr" aria-label="QR de APAGÓN en Builder Day"></canvas></div>
+          <div class="qr-meta"><span>APAGÓN EN BUILDER DAY</span>
+            <a class="button link-button" href="${builderDayEntry}" target="_blank" rel="noopener">Ver APAGÓN</a>
+          </div>
+        </aside>
         <div class="result" id="result" hidden><p class="eyebrow" id="result-label"></p><h1 id="result-title"></h1></div>
       </section>
       <section class="status-panel">
@@ -188,6 +201,10 @@ async function projector(code) {
   } catch {
     qr.hidden = true;
   }
+  const voteQrReady = await QRCode.toCanvas(select('#vote-qr'), builderDayEntry, {
+    width: 280, margin: 4, errorCorrectionLevel: 'M',
+    color: { dark: '#0a1020', light: '#ffffff' },
+  }).then(() => true, () => false);
   const copy = select('#copy-link');
   copy.addEventListener('click', async () => {
     try {
@@ -210,6 +227,7 @@ async function projector(code) {
   let renderedPhase;
   let renderedRound;
   let renderedRestored = 0;
+  let renderedBallot = false;
   let busy = false;
 
   function render() {
@@ -220,13 +238,20 @@ async function projector(code) {
     clock.classList.toggle('urgent', phase === 'running' && seconds <= 15);
     bar.style.width = `${seconds / 90 * 100}%`;
     const newRound = state.round !== renderedRound;
-    if (!newRound && renderedPhase === phase && Number(stage.dataset.revision) === state.revision) return;
+    const showBallot = voteQrReady && votingOpen() && (phase === 'won' || phase === 'lost');
+    if (!newRound && renderedPhase === phase && renderedBallot === showBallot
+        && Number(stage.dataset.revision) === state.revision) return;
+    renderedBallot = showBallot;
     stage.dataset.revision = String(state.revision);
     stage.dataset.phase = phase;
     stage.dataset.round = state.round;
     select('#phase-label').textContent = { lobby: 'EN ESPERA', running: 'TIEMPO RESTANTE', won: 'TIEMPO SOBRANTE', lost: 'TIEMPO AGOTADO' }[phase];
     select('#progress').textContent = `${state.restored.length} / 4 sectores`;
-    select('#qr-card').classList.toggle('compact', phase !== 'lobby');
+    const joinCard = select('#qr-card');
+    joinCard.classList.toggle('compact', phase !== 'lobby');
+    joinCard.hidden = showBallot;
+    select('#projector-vote').hidden = !showBallot;
+    stage.classList.toggle('show-ballot', showBallot);
     for (const card of app.querySelectorAll('.district')) {
       const id = Number(card.dataset.district);
       const isLit = state.restored.includes(id);
@@ -575,8 +600,8 @@ async function controller(code, { solo = false, challenge = false } = {}) {
     const elapsed = soloElapsed(state);
     const time = elapsed === null ? '' : ` en ${countdown(elapsed)}`;
     const invitation = `⚡ APAGÓN · Restauré los cuatro sectores de Santiago${time}.${challenge ? ' Modo reto.' : ''} ¿Puedes superarme?`;
-    const message = Date.now() < votingCloses
-      ? `${invitation}\nVotación de Builder Day Santiago\n${builderDayBoard}`
+    const message = votingOpen()
+      ? `${invitation}\nAPAGÓN en Builder Day Santiago\n${builderDayEntry}`
       : invitation;
     if (navigator.share) {
       try {
