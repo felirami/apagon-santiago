@@ -16,10 +16,14 @@ APAGÓN es un juego cooperativo en español para un proyector y uno o más celul
 
 - **Proyector.** Crea la sala, comparte el QR o el código de seis caracteres, e inicia la ronda. Usa el navegador original para iniciar o repetir. Las demás pantallas pueden abrir el proyector como espectadores.
 - **Celular.** Escanea el QR o ingresa el código. Toca un símbolo de origen y luego el mismo símbolo de destino. Cuando termines las cuatro conexiones, pulsa **Restaurar sector**. Puedes restaurar varios sectores en la misma ronda.
-- **Resultado.** Los cuatro sectores encendidos antes de la hora límite activan la última ola de luz. El anfitrión puede empezar otra ronda con el mismo QR. El juego inicia en silencio y la radio siempre se muestra como texto. El botón de sonido activa señales sintetizadas localmente.
+- **Resultado.** Los cuatro sectores encendidos antes de la hora límite activan la última ola de luz. El anfitrión puede empezar otra ronda con el mismo QR. El juego inicia en silencio y la radio siempre se muestra como texto. El botón de sonido activa señales sintetizadas localmente. La portada incluye una demo visual independiente de las salas. Usa una imagen generada con Nano Banana 3 y capas SVG que iluminan sus ventanas.
 
 ## Estado y permisos
 
 Postgres valida el plazo, el circuito y el identificador de ronda bajo un bloqueo de la sala. La misma transacción actualiza la restauración y la revisión que consume Realtime. Cada navegador obtiene el estado inicial desde el servidor y vuelve a consultarlo al recibir una señal, reconectarse o volver a la pestaña. Una consulta periódica recupera eventos perdidos.
 
 Las salas y los circuitos viven en un esquema privado con RLS. La API usa una cookie de sesión opaca, firmada y HttpOnly para derivar la identidad del anfitrión en el servidor. El navegador solo puede leer la señal pública de revisión y nunca recibe las claves de servidor ni una lista de respuestas. El contenido del circuito incluye los símbolos visibles en el juego.
+
+## Pruebas
+
+Con un despliegue conectado a Supabase, ejecuta `npx playwright install chromium` y luego `APAGON_TEST_URL=<url> npm test`. También puedes apuntar a `npm run dev` y omitir la URL, o usar `APAGON_CHROME_CHANNEL=chrome` si ya tienes Chrome. La prueba de vencimiento espera el plazo completo de 90 segundos.
