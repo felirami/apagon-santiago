@@ -100,6 +100,14 @@ p, h1 { margin: 0; }
 .join-form input::placeholder { font-size: .78rem; letter-spacing: .015em; text-transform: none; color: #b8c2d2; }
 .join-form .button { border-radius: 0 8px 8px 0; border-left: 0; }
 .home-tip { margin-top: 15px; color: #b8c1d1; font-size: .88rem; }
+.home-extras { display: flex; flex-wrap: wrap; column-gap: 10px; }
+.home-extras .express-entry { width: min(205px, 100%); background: #182437; }
+.builderday-link {
+  display: inline-flex; align-items: center; min-height: 36px; padding: 0 12px;
+  border: 1px solid #886a40; border-radius: 7px; color: var(--amber); background: #191b24;
+  font-size: .76rem; font-weight: 750;
+}
+.builderday-action.button.quiet { color: var(--amber); border-color: #886a40; }
 #home-error { margin-top: 12px; }
 .demo-button {
   position: absolute; right: clamp(18px, 5vw, 72px); bottom: 22px;

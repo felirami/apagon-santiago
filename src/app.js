@@ -4,12 +4,15 @@ import { game, connectRoom, codeFrom, secondsLeft, countdown } from './room.js';
 import { challengeRules } from './challenge.js';
 import { createGameAudio } from './feedback.js';
 import { soloElapsed, soloResultMarkup } from './results.js';
+import { mountExpressDemo } from './express-demo.js';
 import './style.css';
 import './challenge.css';
 
 const app = document.querySelector('#app');
 const query = new URLSearchParams(location.search);
 const roomPattern = /^[2-9A-HJ-NP-Z]{6}$/;
+const builderDayBoard = 'https://supabase.com/builderday/city/santiago#ranking';
+const votingCloses = Date.parse('2026-12-10T21:31:00-03:00');
 
 const bolt = '<svg viewBox="0 0 24 24" aria-hidden="true"><path fill="currentColor" d="M13 2 4 14h7l-1 8 10-13h-7l1-7Z"/></svg>';
 const arrow = '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 12h15m-6-6 6 6-6 6"/></svg>';
@@ -31,9 +34,14 @@ function roomUrl(mode, code) {
   return url.href;
 }
 
+function builderDayLink(className = 'builderday-link') {
+  const label = Date.now() < votingCloses ? 'Votar en Santiago' : 'Resultados de Santiago';
+  return `<a class="${className}" href="${builderDayBoard}" target="_blank" rel="noopener">${label}</a>`;
+}
+
 function showHome(message = '') {
   document.body.dataset.view = 'home';
-  app.innerHTML = `${header('<span class="site-label">Santiago, Chile</span>')}
+  app.innerHTML = `${header(builderDayLink())}
     <main class="home-stage">
       ${skyline()}
       <div class="stage-shade"></div>
@@ -51,10 +59,13 @@ function showHome(message = '') {
           </form>
         </div>
         <p class="home-tip">Resuelve los cuatro circuitos en este dispositivo o juega en equipo con un proyector.</p>
-        <a class="challenge-entry" href="/?solo&amp;reto"><span><strong>Modo reto</strong><small>Desfase, memoria y secuencia</small></span>${arrow}</a>
+        <div class="home-extras">
+          <a class="challenge-entry express-entry" href="/?demo"><span><strong>Demo exprés</strong><small>Prueba un circuito</small></span>${arrow}</a>
+          <a class="challenge-entry" href="/?solo&amp;reto"><span><strong>Modo reto</strong><small>Desfase, memoria y secuencia</small></span>${arrow}</a>
+        </div>
         <p class="feedback" id="home-error" role="status"></p>
       </div>
-      <button id="home-demo" class="demo-button" type="button" aria-label="Repetir la demo visual"><span>Demo</span><span aria-hidden="true">↻</span></button>
+      <button id="home-demo" class="demo-button" type="button" aria-label="Repetir la demo visual"><span>Demo visual</span><span aria-hidden="true">↻</span></button>
     </main>
     <footer class="home-footer"><span>Juego cooperativo en tiempo real</span><span>Supabase Builder Day Santiago</span></footer>`;
 
@@ -505,7 +516,8 @@ async function controller(code, { solo = false, challenge = false } = {}) {
       const action = solo && titles[phase]
         ? `<div class="solo-result-actions"><button id="solo-replay" class="button primary" type="button" ${busy || !room ? 'disabled' : ''}>${phase === 'lobby' ? 'Iniciar ronda' : 'Volver a jugar'}</button>
           ${phase === 'won' ? '<button id="solo-share" class="button quiet" type="button">Compartir resultado</button>' : ''}
-          ${phase === 'won' && !challenge ? '<a class="button quiet" href="/?solo&amp;reto">Jugar modo reto</a>' : ''}</div>`
+          ${phase === 'won' && !challenge ? '<a class="button quiet" href="/?solo&amp;reto">Jugar modo reto</a>' : ''}
+          ${phase === 'won' ? builderDayLink('button quiet builderday-action') : ''}</div>`
         : '';
       const results = solo && (state.phase === 'won' || state.phase === 'lost')
         ? soloResultMarkup(state, challenge ? 'challenge' : 'classic', { art: '/brigada-de-luz.png' }) : '';
@@ -562,7 +574,10 @@ async function controller(code, { solo = false, challenge = false } = {}) {
     const url = new URL(challenge ? '/?solo&reto' : '/?solo', location.origin).href;
     const elapsed = soloElapsed(state);
     const time = elapsed === null ? '' : ` en ${countdown(elapsed)}`;
-    const message = `⚡ APAGÓN · Restauré los cuatro sectores de Santiago${time}.${challenge ? ' Modo reto.' : ''} ¿Puedes superarme?`;
+    const invitation = `⚡ APAGÓN · Restauré los cuatro sectores de Santiago${time}.${challenge ? ' Modo reto.' : ''} ¿Puedes superarme?`;
+    const message = Date.now() < votingCloses
+      ? `${invitation}\nVotación de Builder Day Santiago\n${builderDayBoard}`
+      : invitation;
     if (navigator.share) {
       try {
         await navigator.share({ title: 'APAGÓN', text: message, url });
@@ -722,4 +737,8 @@ if (mode && roomPattern.test(code)) {
   else void controller(code);
 } else if (!mode && query.has('solo')) {
   void controller(undefined, { solo: true, challenge: query.has('reto') });
+} else if (!mode && query.has('demo')) {
+  document.body.dataset.view = 'demo';
+  app.innerHTML = `${header(builderDayLink())}<main class="express-demo"></main>`;
+  mountExpressDemo(select('main'));
 } else showHome(mode ? 'El enlace de la sala no es válido. Pide el código al anfitrión.' : '');
