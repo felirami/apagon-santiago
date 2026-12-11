@@ -1,0 +1,9 @@
+.env*
+.git
+node_modules
+dist
+tests
+test-results
+playwright.config.js
+playwright-report
+supabase

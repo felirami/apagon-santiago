@@ -48,9 +48,29 @@ function showHome(message = '') {
         <p class="home-tip">Abre una sala en el proyector. Únete desde tu celular.</p>
         <p class="feedback" id="home-error" role="status"></p>
       </div>
-      <div class="home-location"><span>33°27′ S &nbsp; 70°40′ O</span><span>SANTIAGO</span></div>
+      <button id="home-demo" class="demo-button" type="button" aria-label="Repetir la demo visual"><span>Demo</span><span aria-hidden="true">↻</span></button>
     </main>
-    <footer class="home-footer"><span>1–4+ en la misma sala</span><span>Supabase Builder Day Santiago</span></footer>`;
+    <footer class="home-footer"><span>Juego cooperativo en tiempo real</span><span>Supabase Builder Day Santiago</span></footer>`;
+
+  const demo = select('.home-stage');
+  const demoLights = [...demo.querySelectorAll('[data-light]')];
+  const reducedMotion = matchMedia('(prefers-reduced-motion: reduce)');
+  let steps = [];
+  function preview() {
+    steps.forEach(clearTimeout);
+    demo.removeAttribute('data-demo');
+    demoLights.forEach((district) => district.classList.remove('lit'));
+    steps = demoLights.map((district, index) => setTimeout(() => {
+      district.classList.add('lit');
+      if (index === 3) demo.dataset.demo = 'lit';
+    }, reducedMotion.matches ? 0 : 530 + index * 330));
+  }
+  select('#home-demo').addEventListener('click', preview);
+  if (!reducedMotion.matches) {
+    const image = new Image();
+    image.onload = () => { steps = [setTimeout(preview, 950)]; };
+    image.src = '/skyline.jpg';
+  }
 
   const error = select('#home-error');
   error.textContent = message;
@@ -169,7 +189,7 @@ async function projector(code) {
   const joinUrl = roomUrl('jugar', code);
   const qr = select('#qr');
   try {
-    await QRCode.toCanvas(qr, joinUrl, { width: 228, margin: 2, errorCorrectionLevel: 'M',
+    await QRCode.toCanvas(qr, joinUrl, { width: 256, margin: 4, errorCorrectionLevel: 'M',
       color: { dark: '#0a1020', light: '#ffffff' } });
   } catch {
     qr.hidden = true;
@@ -254,7 +274,15 @@ async function projector(code) {
     return;
   }
   const timer = setInterval(render, 100);
-  window.addEventListener('pagehide', () => { clearInterval(timer); room.close(); }, { once: true });
+  window.addEventListener('pagehide', (event) => {
+    if (!event.persisted) {
+      clearInterval(timer);
+      room.close();
+    }
+  });
+  window.addEventListener('pageshow', (event) => {
+    if (event.persisted) void room.refresh();
+  });
   button.addEventListener('click', async () => {
     if (busy) return;
     busy = true;
@@ -413,7 +441,15 @@ async function controller(code) {
     return;
   }
   const timer = setInterval(render, 100);
-  window.addEventListener('pagehide', () => { clearInterval(timer); room.close(); }, { once: true });
+  window.addEventListener('pagehide', (event) => {
+    if (!event.persisted) {
+      clearInterval(timer);
+      room.close();
+    }
+  });
+  window.addEventListener('pageshow', (event) => {
+    if (event.persisted) void room.refresh();
+  });
 }
 
 const mode = query.has('sala') ? 'sala' : query.has('jugar') ? 'jugar' : null;
