@@ -92,26 +92,34 @@ test('projector and phone sync, win, reconnect, and replay', async ({ browser, b
   }
 });
 
-test('expired solves leave the finished round unchanged', async ({ request }) => {
-  const created = (await request.post('/api/game', { data: { action: 'create' } }));
-  expect(created.ok()).toBeTruthy();
-  const { round, code } = await created.json();
-  const start = await request.post('/api/game', { data: { action: 'start', code, round } });
-  const active = await start.json();
-  expect(active.phase).toBe('running');
+test('the projector shows the loss and rejects expired solves', async ({ browser, baseURL }) => {
+  const host = await browser.newContext({ baseURL });
+  try {
+    const created = await post(host, 'create');
+    expect(created.status).toBe(200);
+    const { round, code } = created.data;
+    const active = (await post(host, 'start', { code, round })).data;
+    expect(active.phase).toBe('running');
 
-  await expect.poll(async () => {
-    const response = await request.post('/api/game', { data: { action: 'state', code } });
-    return (await response.json()).phase;
-  }, { timeout: 100_000, intervals: [5000] }).toBe('lost');
+    const screen = await host.newPage();
+    await screen.goto('/?sala=' + code);
+    await expect(screen.locator('#projector-stage')).toHaveAttribute('data-phase', 'running');
+    await expect(screen.getByRole('heading', { name: 'Se acabó el tiempo.' })).toBeVisible({ timeout: 100_000 });
+    await expect(screen.locator('#clock')).toHaveText('00:00');
+    await expect.poll(async () => (await post(host, 'state', { code })).data.phase).toBe('lost');
 
-  const late = await request.post('/api/game', {
-    data: { action: 'solve', code, round, district: active.puzzle.id, connections: answer(active.puzzle) },
-  });
-  expect(late.ok()).toBeTruthy();
-  const result = await late.json();
-  expect(result.phase).toBe('lost');
-  expect(result.outcome).toBe('late');
-  expect(result.restored).toEqual([]);
-  expect(result.revision).toBe(active.revision);
+    const late = await post(host, 'solve', {
+      code, round, district: active.puzzle.id, connections: answer(active.puzzle),
+    });
+    expect(late.status).toBe(200);
+    expect(late.data.phase).toBe('lost');
+    expect(late.data.outcome).toBe('late');
+    expect(late.data.restored).toEqual([]);
+    expect(late.data.revision).toBe(active.revision);
+
+    await screen.getByRole('button', { name: 'Volver a jugar' }).click();
+    await expect(screen.locator('#projector-stage')).toHaveAttribute('data-phase', 'running');
+  } finally {
+    await host.close();
+  }
 });
