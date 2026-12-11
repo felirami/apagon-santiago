@@ -37,8 +37,8 @@ export async function game(action, fields = {}) {
   return state;
 }
 
-export async function connectRoom(code, { update, connection }) {
-  const first = await game('state', { code });
+export async function connectRoom(code, { update, connection, initial, subscribe = true }) {
+  const first = initial ?? await game('state', { code });
   let current;
 
   function accept(next) {
@@ -52,7 +52,7 @@ export async function connectRoom(code, { update, connection }) {
 
   accept(first);
 
-  let live = false;
+  let live = !subscribe;
   let refreshing = false;
   let refreshAgain = false;
   async function refresh() {
@@ -78,7 +78,8 @@ export async function connectRoom(code, { update, connection }) {
   const url = import.meta.env.VITE_SUPABASE_URL;
   const key = import.meta.env.VITE_SUPABASE_PUBLISHABLE_KEY;
   let realtime;
-  if (url && key) {
+  if (!subscribe) connection('live');
+  if (subscribe && url && key) {
     realtime = createClient(url, key, {
       auth: { persistSession: false, autoRefreshToken: false, detectSessionInUrl: false },
     });

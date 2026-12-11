@@ -2,7 +2,7 @@
 
 Santiago se quedó a oscuras. Tienen 90 segundos para devolverle la luz.
 
-APAGÓN es un juego cooperativo en español para un proyector y uno o más celulares. Crea una sala en el proyector, escanea el QR desde el celular e inicia la ronda. Cada jugador une cuatro pares de símbolos. Cuando un sector vuelve a tener energía, el proyector lo muestra en vivo y la cuadrilla recibe el siguiente circuito. Incluye Santiago Centro, Providencia, Ñuñoa y Pudahuel.
+APAGÓN es un juego en español para jugar en un solo dispositivo o en equipo con un proyector y uno o más celulares. Cada jugador une cuatro pares de símbolos para devolverle la energía a Santiago Centro, Providencia, Ñuñoa y Pudahuel.
 
 ## Puesta en marcha
 
@@ -14,13 +14,14 @@ APAGÓN es un juego cooperativo en español para un proyector y uno o más celul
 
 ## Cómo jugar
 
+- **Solo.** Pulsa **Jugar solo** para que empiece la cuenta regresiva. Resuelve los cuatro circuitos en el mismo dispositivo y observa cómo se enciende la ciudad. Puedes recargar la pestaña para recuperar el progreso de la ronda.
 - **Proyector.** Crea la sala, comparte el QR o el código de seis caracteres, e inicia la ronda. Usa el navegador original para iniciar o repetir. Las demás pantallas pueden abrir el proyector como espectadores.
 - **Celular.** Escanea el QR o ingresa el código. Toca un símbolo de origen y luego el mismo símbolo de destino. Cuando termines las cuatro conexiones, pulsa **Restaurar sector**. Puedes restaurar varios sectores en la misma ronda.
 - **Resultado.** Los cuatro sectores encendidos antes de la hora límite activan la última ola de luz. El anfitrión puede empezar otra ronda con el mismo QR. El juego inicia en silencio y la radio siempre se muestra como texto. El botón de sonido activa señales sintetizadas localmente. La portada incluye una demo visual independiente de las salas. Usa una imagen generada con Nano Banana 3 y capas SVG que iluminan sus ventanas.
 
 ## Estado y permisos
 
-Postgres valida el plazo, el circuito y el identificador de ronda bajo un bloqueo de la sala. La misma transacción actualiza la restauración y la revisión que consume Realtime. Cada navegador obtiene el estado inicial desde el servidor y vuelve a consultarlo al recibir una señal, reconectarse o volver a la pestaña. Una consulta periódica recupera eventos perdidos.
+Postgres valida el plazo, el circuito y el identificador de ronda bajo un bloqueo de la sala en ambos modos. La misma transacción actualiza la restauración y la revisión que consume Realtime en las partidas en equipo. Cada navegador obtiene el estado inicial desde el servidor y vuelve a consultarlo al recibir una señal, reconectarse o volver a la pestaña. Una consulta periódica recupera eventos perdidos.
 
 Las salas y los circuitos viven en un esquema privado con RLS. La API usa una cookie de sesión opaca, firmada y HttpOnly para derivar la identidad del anfitrión en el servidor. El navegador solo puede leer la señal pública de revisión y nunca recibe las claves de servidor ni una lista de respuestas. El contenido del circuito incluye los símbolos visibles en el juego.
 

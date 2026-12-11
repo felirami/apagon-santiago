@@ -38,14 +38,15 @@ function showHome(message = '') {
         <h1>Santiago se quedó<br><em>a oscuras.</em></h1>
         <p class="pitch">Tienen 90 segundos para devolverle la luz.</p>
         <div class="home-controls">
-          <button class="button primary" id="create-room">${bolt} Crear sala ${arrow}</button>
+          <a class="button primary" href="/?solo">${bolt} Jugar solo ${arrow}</a>
+          <button class="button quiet" id="create-room">Crear sala</button>
           <form id="join-form" class="join-form">
             <label class="sr-only" for="room-code">Código de sala</label>
             <input id="room-code" placeholder="Código de sala" maxlength="6" autocomplete="off" spellcheck="false" autocapitalize="characters" required>
             <button class="button quiet" type="submit">Unirme ${arrow}</button>
           </form>
         </div>
-        <p class="home-tip">Abre una sala en el proyector. Únete desde tu celular.</p>
+        <p class="home-tip">Resuelve los cuatro circuitos en este dispositivo o juega en equipo con un proyector.</p>
         <p class="feedback" id="home-error" role="status"></p>
       </div>
       <button id="home-demo" class="demo-button" type="button" aria-label="Repetir la demo visual"><span>Demo</span><span aria-hidden="true">↻</span></button>
@@ -85,7 +86,7 @@ function showHome(message = '') {
     } catch (failure) {
       error.textContent = failure.message;
       create.disabled = false;
-      create.innerHTML = `${bolt} Crear sala ${arrow}`;
+      create.textContent = 'Crear sala';
     }
   });
   select('#join-form').addEventListener('submit', (event) => {
@@ -105,8 +106,8 @@ function connectionState(status) {
   select('#connection-label').textContent = { live: 'En vivo', sync: 'Sincronizando', offline: 'Reconectando' }[status];
 }
 
-function showLoadError(error) {
-  select('main').innerHTML = '<div class="load-error"><h1>No pudimos abrir la sala</h1><p></p><a class="button primary" href="/">Volver al inicio</a></div>';
+function showLoadError(error, solo = false) {
+  select('main').innerHTML = `<div class="load-error"><h1>${solo ? 'No pudimos iniciar tu partida' : 'No pudimos abrir la sala'}</h1><p></p><a class="button primary" href="${solo ? '/?solo' : '/'}">${solo ? 'Intentar de nuevo' : 'Volver al inicio'}</a></div>`;
   select('.load-error p').textContent = error.message;
   connectionState('offline');
 }
@@ -313,23 +314,84 @@ function terminal(value, index, side) {
   return `<button class="terminal" type="button" data-side="${side}" data-terminal="${index + 1}" aria-label="${group}: ${name}" aria-pressed="false" style="--terminal:${color}"><span>${mark}</span></button>`;
 }
 
-async function controller(code) {
-  document.body.dataset.view = 'controller';
+async function soloRoom() {
+  const key = 'apagon-solo-room';
+  let code;
+  try { code = sessionStorage.getItem(key); } catch { /* Storage may be disabled. */ }
+
+  if (roomPattern.test(code)) {
+    try {
+      const saved = await game('state', { code });
+      if (saved.host) return saved;
+    } catch (error) {
+      if (error.reason !== 'not_found') throw error;
+    }
+  }
+
+  const created = await game('create');
+  try { sessionStorage.setItem(key, created.code); } catch { /* Play is still available. */ }
+  return created;
+}
+
+function soloCity() {
+  return `<section class="solo-city" aria-label="Estado de Santiago">
+    <div class="projector-stage solo-stage" id="solo-stage">
+      ${skyline()}<div class="stage-shade"></div>
+      <div class="solo-hud">
+        <div>
+          <p class="eyebrow" id="solo-phase">MODO SOLO</p>
+          <strong class="timer" id="solo-clock" aria-label="Reloj de la ronda">01:30</strong>
+          <div class="timer-track" aria-hidden="true"><div id="solo-time-bar"></div></div>
+        </div>
+        <strong id="solo-progress" role="status">0 / 4 sectores</strong>
+      </div>
+    </div>
+    <div class="solo-districts" aria-label="Sectores de Santiago">
+      ${districts.map((name, index) => `<span class="solo-district" data-solo-district="${index + 1}">${name}</span>`).join('')}
+    </div>
+  </section>`;
+}
+
+async function controller(code, { solo = false } = {}) {
+  document.body.dataset.view = solo ? 'solo' : 'controller';
+  const panel = `<div id="phone-screen"><p class="pending" role="status">${solo ? 'Preparando tu circuito…' : 'Buscando la sala…'}</p></div>
+      <p class="feedback" id="phone-feedback" role="status"></p>`;
   app.innerHTML = `${header(connectionBadge())}
-    <main class="phone">
+    ${solo ? `<main class="solo-content">${soloCity()}<section class="solo-console" aria-label="Circuito">${panel}</section></main>` : `<main class="phone">
       <div class="phone-session"><span class="eyebrow">SALA ${code}</span><span id="phone-progress">0 / 4 sectores</span></div>
       <div class="phone-track" aria-hidden="true"><div id="phone-time-bar"></div></div>
-      <div id="phone-screen"><p class="pending" role="status">Buscando la sala…</p></div>
-      <p class="feedback" id="phone-feedback" role="status"></p>
-    </main>`;
+      ${panel}
+    </main>`}`;
   const screen = select('#phone-screen');
   const feedback = select('#phone-feedback');
+  const soloStage = select('#solo-stage');
+  const soloClock = select('#solo-clock');
+  const timeBar = select(solo ? '#solo-time-bar' : '#phone-time-bar');
   let room;
   let state;
   let renderedKey;
   let activeTerminal = null;
   let connections = Array(4).fill(0);
   let busy = false;
+
+  function renderSoloCity(phase, seconds) {
+    soloClock.textContent = countdown(seconds);
+    soloClock.classList.toggle('urgent', phase === 'running' && seconds <= 15);
+    if (soloStage.dataset.round === state.round && soloStage.dataset.phase === phase
+        && Number(soloStage.dataset.revision) === state.revision) return;
+    soloStage.dataset.round = state.round;
+    soloStage.dataset.phase = phase;
+    soloStage.dataset.revision = String(state.revision);
+    select('#solo-phase').textContent = { lobby: 'MODO SOLO', running: 'TIEMPO RESTANTE', won: 'TIEMPO SOBRANTE', lost: 'TIEMPO AGOTADO' }[phase];
+    select('#solo-progress').textContent = `${state.restored.length} / 4 sectores`;
+    for (const card of app.querySelectorAll('[data-solo-district]')) {
+      const id = Number(card.dataset.soloDistrict);
+      const lit = state.restored.includes(id);
+      card.classList.toggle('lit', lit);
+      card.setAttribute('aria-label', `${districts[id - 1]}, ${lit ? 'restaurado' : 'sin energía'}`);
+      select(`[data-light="${id}"]`).classList.toggle('lit', lit);
+    }
+  }
 
   function paintWires() {
     const puzzle = state.puzzle;
@@ -355,10 +417,11 @@ async function controller(code) {
     if (!state) return;
     const seconds = secondsLeft(state);
     const phase = state.phase === 'running' && seconds === 0 ? 'lost' : state.phase;
-    select('#phone-progress').textContent = phase === 'running'
+    if (solo) renderSoloCity(phase, seconds);
+    else select('#phone-progress').textContent = phase === 'running'
       ? `${countdown(seconds)}  ·  ${state.restored.length} / 4`
       : `${state.restored.length} / 4 sectores`;
-    select('#phone-time-bar').style.width = `${seconds / 90 * 100}%`;
+    timeBar.style.width = `${seconds / 90 * 100}%`;
     const key = `${state.round}:${phase}:${state.puzzle?.id ?? ''}`;
     if (key === renderedKey) return;
     renderedKey = key;
@@ -367,9 +430,14 @@ async function controller(code) {
     feedback.textContent = '';
 
     if (phase !== 'running' || !state.puzzle) {
-      const titles = { lobby: 'En espera', won: '¡Volvió la luz!', lost: 'Se acabó el tiempo.' };
-      const lines = { lobby: 'El anfitrión iniciará la ronda desde el proyector.', won: 'Mira el proyector. Santiago está encendido.', lost: 'Mira el proyector y espera una nueva ronda.' };
-      screen.innerHTML = `<div class="phone-result" data-phase="${phase}"><span class="phone-bolt">${bolt}</span><h1>${titles[phase] || 'Sincronizando'}</h1><p>${lines[phase] || 'Actualizando tu circuito.'}</p></div>`;
+      const titles = { lobby: solo ? 'Todo listo' : 'En espera', won: solo ? '¡Santiago volvió a brillar!' : '¡Volvió la luz!', lost: 'Se acabó el tiempo.' };
+      const lines = solo
+        ? { lobby: 'Enciende los cuatro sectores en 90 segundos.', won: 'Restauraste los cuatro sectores.', lost: `Restauraste ${state.restored.length} de 4 sectores.` }
+        : { lobby: 'El anfitrión iniciará la ronda desde el proyector.', won: 'Mira el proyector. Santiago está encendido.', lost: 'Mira el proyector y espera una nueva ronda.' };
+      const action = solo && titles[phase]
+        ? `<button id="solo-replay" class="button primary" type="button" ${busy || !room ? 'disabled' : ''}>${phase === 'lobby' ? 'Iniciar ronda' : 'Volver a jugar'}</button>`
+        : '';
+      screen.innerHTML = `<div class="phone-result" data-phase="${phase}"><span class="phone-bolt">${bolt}</span><h1>${titles[phase] || 'Sincronizando'}</h1><p>${lines[phase] || 'Actualizando tu circuito.'}</p>${action}</div>`;
       return;
     }
 
@@ -385,9 +453,32 @@ async function controller(code) {
     paintWires();
   }
 
+  async function startSoloRound() {
+    busy = true;
+    const action = screen.querySelector('#solo-replay');
+    if (action) action.disabled = true;
+    feedback.textContent = '';
+    try {
+      await room.send(state.phase === 'lobby' ? 'start' : 'replay');
+    } catch (error) {
+      feedback.textContent = error.message;
+      void room.refresh();
+    } finally {
+      busy = false;
+      const replay = screen.querySelector('#solo-replay');
+      if (replay) replay.disabled = false;
+      if (screen.querySelector('#solve')) paintWires();
+    }
+  }
+
   screen.addEventListener('click', async (event) => {
     const button = event.target.closest('button');
-    if (!button || !state?.puzzle || busy || !room) return;
+    if (!button || busy || !room) return;
+    if (button.id === 'solo-replay') {
+      await startSoloRound();
+      return;
+    }
+    if (!state?.puzzle) return;
     const terminalIndex = Number(button.dataset.terminal);
     if (button.id === 'clear') {
       activeTerminal = null;
@@ -419,7 +510,7 @@ async function controller(code) {
         if (result.outcome === 'restored') {
           feedback.textContent = `¡${districts[puzzle.id - 1]} recuperó la luz!`;
         } else if (result.outcome === 'already' || result.outcome === 'changed') {
-          feedback.textContent = 'Otra cuadrilla se adelantó. Ya tienes un nuevo sector.';
+          feedback.textContent = solo ? 'El sector ya recuperó la luz.' : 'Otra cuadrilla se adelantó. Ya tienes un nuevo sector.';
         } else if (result.outcome === 'incorrect' && renderedKey === submittedKey) {
           feedback.textContent = 'Hay terminales cruzados. Revisa los símbolos.';
         }
@@ -429,15 +520,24 @@ async function controller(code) {
       } finally {
         busy = false;
         if (screen.querySelector('#solve')) paintWires();
+        const replay = screen.querySelector('#solo-replay');
+        if (replay) replay.disabled = false;
       }
     }
   });
 
   try {
-    room = await connectRoom(code, { update(next) { state = next; render(); }, connection: connectionState });
+    const initial = solo ? await soloRoom() : undefined;
+    room = await connectRoom(initial?.code ?? code, {
+      initial, subscribe: !solo,
+      update(next) { state = next; render(); },
+      connection: connectionState,
+    });
+    if (solo && state.phase === 'lobby') void startSoloRound();
+    else if (solo && screen.querySelector('#solo-replay')) screen.querySelector('#solo-replay').disabled = false;
     if (screen.querySelector('#solve')) paintWires();
   } catch (error) {
-    showLoadError(error);
+    showLoadError(error, solo);
     return;
   }
   const timer = setInterval(render, 100);
@@ -457,4 +557,6 @@ const code = mode ? codeFrom(query.get(mode)) : '';
 if (mode && roomPattern.test(code)) {
   if (mode === 'sala') void projector(code);
   else void controller(code);
+} else if (!mode && query.has('solo')) {
+  void controller(undefined, { solo: true });
 } else showHome(mode ? 'El enlace de la sala no es válido. Pide el código al anfitrión.' : '');
