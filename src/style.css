@@ -217,7 +217,7 @@ p, h1 { margin: 0; }
   gap: clamp(16px, 2.7vw, 36px); width: min(100%, 1480px); margin: auto;
   padding: clamp(18px, 3vw, 45px) clamp(16px, 4vw, 60px) 28px;
 }
-.projector-stage.solo-stage { height: auto; aspect-ratio: 16 / 9; }
+.projector-stage.solo-stage { width: 100%; height: auto; aspect-ratio: 16 / 9; }
 .solo-stage .stage-shade {
   background: linear-gradient(180deg, #081023e6 0%, #08102345 44%, transparent 72%),
     linear-gradient(0deg, #080d1733 0%, transparent 28%);
