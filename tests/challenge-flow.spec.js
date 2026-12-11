@@ -95,6 +95,10 @@ test('a mobile player can win all four challenge circuits', async ({ browser, ba
     await expect(stage.locator('.district-light.lit')).toHaveCount(4);
     await expect(page.getByRole('heading', { name: '¡Santiago volvió a brillar!' })).toBeVisible();
     await expect(page.getByLabel('Resultados personales')).toContainText('NUEVO RÉCORD PERSONAL');
+    const [minutes, seconds] = (await page.locator('#solo-clock').innerText()).split(':').map(Number);
+    const elapsed = await page.getByLabel('Resultados personales').getByText('Tiempo', { exact: true })
+      .evaluate((label) => Number.parseInt(label.nextElementSibling.textContent, 10));
+    expect(minutes * 60 + seconds + elapsed).toBe(90);
     await expect(page.locator('.solo-score-art')).toHaveJSProperty('complete', true);
     await expect.poll(() => page.locator('.solo-score-art').evaluate((image) => image.naturalWidth)).toBeGreaterThan(0);
     await expect(page.getByRole('button', { name: 'Compartir resultado' })).toBeVisible();

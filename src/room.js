@@ -119,8 +119,10 @@ export async function connectRoom(code, { update, connection, initial, subscribe
 
 export function secondsLeft(state) {
   if (!state || state.phase === 'lobby') return 90;
-  const now = state.phase === 'won' ? Date.parse(state.finished_at) : Date.now() + state.clockOffset;
-  return Math.min(90, Math.max(0, Math.ceil((Date.parse(state.deadline) - now) / 1000)));
+  const won = state.phase === 'won';
+  const now = won ? Date.parse(state.finished_at) : Date.now() + state.clockOffset;
+  const remaining = (Date.parse(state.deadline) - now) / 1000;
+  return Math.min(90, Math.max(0, won ? Math.floor(remaining) : Math.ceil(remaining)));
 }
 
 export function countdown(seconds) {
